@@ -1,3 +1,5 @@
+import numpy as np
+
 class GridWorldMDP:
     """
     Finite GridWorld Markov Decision Process.
@@ -22,6 +24,9 @@ class GridWorldMDP:
 
         # Terminal states
         self.terminals = {0, self.n_s - 1}
+
+    def initial_state(self):
+        return np.random.choice([i for i in range(self.n_s) if i not in self.terminals])
 
     def transition_probability(self, s, a, s_prime):
         """

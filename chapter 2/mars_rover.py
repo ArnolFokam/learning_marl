@@ -19,6 +19,9 @@ class MarsRoverMDP:
         self.n_a = 2        # 0: Left, 1: Right
         self.terminals = {self.IMMOBILE, self.DESTROYED, self.BASE}
 
+    def initial_state(self):
+        return self.START
+
     def transition_probability(self, s, a, s_prime):
         """
         Transition probability p(s' | s, a)

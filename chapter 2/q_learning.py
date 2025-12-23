@@ -75,7 +75,7 @@ class QLearningAgent:
         """
 
         # Start at a random non-terminal state
-        s = np.random.choice([i for i in range(self.n_s) if i not in self.terminals])
+        s = self.env.initial_state()
 
         timestep = 0
         episode_return = 0
@@ -87,10 +87,9 @@ class QLearningAgent:
 
             # 2. Interact with environment
             s_prime, r = self.env.step(s, a)
-            episode_return += self.gamma ** timestep * r
+            episode_return += (self.gamma ** timestep) * r
 
             if not eval_mode:
-                print(self.Q)
                 # 3. Q-Learning Update (Off-policy TD control)
                 self.N[s, a] += 1
                 alpha = 1.0 / self.N[s, a]
