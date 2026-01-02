@@ -60,18 +60,9 @@ class QLearningAgent:
 
         return np.argmax(self.Q[s])
 
-    def run_episode(self, max_steps_per_episode, eval_mode=False):
+    def run_episode(self, max_steps_per_episode=500):
         """
         Executes a single episode of interaction with the environment.
-
-        Loop:
-        1. Observe current state s
-        2. Select action a ~ ε-greedy(Q)
-        3. Observe reward r and next state s'
-        4. Apply Q-Learning update:
-           Q(s, a) ← Q(s, a) + α [ r + γ max_a' Q(s', a') − Q(s, a) ]
-        5. Transition to s'
-        until a terminal state is reached
         """
 
         # Start at a random non-terminal state
@@ -82,39 +73,24 @@ class QLearningAgent:
 
         while s not in self.terminals and timestep < max_steps_per_episode:
 
-            # 1. Select action using behavior policy
-            a = self.select_action(s, eval_mode)
+            # 1. Select action using behavior policy (Always greedy for evaluation)
+            a = self.select_action(s, eval_mode=True)
 
             # 2. Interact with environment
             s_prime, r = self.env.step(s, a)
             episode_return += (self.gamma ** timestep) * r
-
-            if not eval_mode:
-                # 3. Q-Learning Update (Off-policy TD control)
-                self.N[s, a] += 1
-                alpha = 1.0 / self.N[s, a]
-
-                # Target = r + γ max_a' Q(s', a')
-                target = r + self.gamma * np.max(self.Q[s_prime])
-
-                # Temporal Difference error
-                error = target - self.Q[s, a]
-
-                # Incremental update
-                update = alpha * error
-                self.Q[s, a] += update
-
+            
             # Transition to next state
             s = s_prime
 
             timestep += 1
 
-        return episode_return, timestep
+        return episode_return
 
 
     def learn(
         self,
-        num_episodes,
+        num_timesteps,
         max_steps_per_episode,
         eval_every_n_steps,
         num_evals_per_steps,
@@ -129,22 +105,43 @@ class QLearningAgent:
         # episode_returns is a dictionary of episode returns
         episode_returns = {}
 
-        # total_timesteps is the number of timesteps since the start of training
-        total_timesteps = 0
-
-        for _ in range(num_episodes):
+        # Initial state
+        s = self.env.initial_state()
+        timestep_in_episode = 0
+        
+        for t in range(1, num_timesteps + 1):
             
-            _, timesteps = self.run_episode(max_steps_per_episode=max_steps_per_episode, eval_mode=False)
-            total_timesteps += timesteps
+            # 1. Select action using behavior policy
+            a = self.select_action(s, eval_mode=False)
 
-            if total_timesteps % eval_every_n_steps == 0:
+            # 2. Interact with environment
+            s_prime, r = self.env.step(s, a)
+
+            # 3. Q-Learning Update (Off-policy TD control)
+            self.N[s, a] += 1
+            alpha = 1.0 / self.N[s, a]
+
+            target = r + self.gamma * np.max(self.Q[s_prime])
+            error = target - self.Q[s, a]
+            self.Q[s, a] += alpha * error
+
+            # Transition to next state
+            s = s_prime
+            timestep_in_episode += 1
+            
+            # Check termination
+            if s in self.terminals or timestep_in_episode >= max_steps_per_episode:
+                s = self.env.initial_state()
+                timestep_in_episode = 0
+            
+            # Evaluation
+            if t % eval_every_n_steps == 0:
                 returns = []
-                
                 for _ in range(num_evals_per_steps):
-                    expected_return, _ = self.run_episode(max_steps_per_episode=max_steps_per_episode, eval_mode=True)
+                    expected_return = self.run_episode(max_steps_per_episode=max_steps_per_episode)
                     returns.append(expected_return)
 
-                episode_returns[total_timesteps] = np.mean(returns)
+                episode_returns[t] = np.mean(returns)
         
         return episode_returns
 
@@ -156,9 +153,9 @@ if __name__ == "__main__":
     agent = QLearningAgent(env)
 
     episode_returns = agent.learn(
-        num_episodes=5000,
-        max_steps_per_episode=100,
-        eval_every_n_steps=100,
+        num_timesteps=500,
+        max_steps_per_episode=500,
+        eval_every_n_steps=20,
         num_evals_per_steps=100,
     )
 
