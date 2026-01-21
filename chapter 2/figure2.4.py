@@ -10,378 +10,221 @@ OUTPUT_DIR = Path(__file__).parent / "figures"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def run_experiments_figure_a_b(seeds=range(100)):
-    """
-    Figure 2.4(a): Average evaluation returns for Sarsa and Q-learning
-    Figure 2.4(b): Average episode length for Sarsa and Q-learning
-    
-    Both use: γ=0.95, α_k(s,a)=1/k, ϵ linearly decayed from 1 to 0
-    """
+def run_experiments_ab(seeds):
+    """Run experiments for Figure 2.4(a) and (b)."""
     print("\n" + "="*60)
     print("FIGURE 2.4(a) and (b): Sarsa vs Q-Learning")
     print("="*60)
     
-    sarsa_returns = defaultdict(list)
-    sarsa_lengths = defaultdict(list)
-    q_learning_returns = defaultdict(list)
-    q_learning_lengths = defaultdict(list)
+    data = {k: defaultdict(list) for k in ['sarsa_ret', 'sarsa_len', 'q_ret', 'q_len']}
     
-    print(f"Running {len(seeds)} independent training runs...")
-
     for seed in seeds:
         if (seed + 1) % 10 == 0:
             print(f"  Completed {seed + 1}/{len(seeds)} runs")
         
         np.random.seed(seed)
         env = MarsRoverMDP()
-
-        # Q-Learning agent
-        q_learning_agent = QLearningAgent(
-            env, 
-            gamma=0.95, 
-            epsilon=1.0, 
-            epsilon_decay=True,
-            epsilon_schedule='linear',
-            epsilon_decay_steps=500,
-            alpha=None  # Adaptive: α_k(s,a) = 1/k
-        )
         
-        # SARSA agent
-        sarsa_agent = SarsaAgent(
-            env, 
-            gamma=0.95, 
-            epsilon=1.0, 
-            epsilon_decay=True,
-            epsilon_schedule='linear',
-            epsilon_decay_steps=500,
-            alpha=None  # Adaptive: α_k(s,a) = 1/k
-        )
-
-        # Train Q-Learning
-        q_returns, q_lengths = q_learning_agent.learn(
-            num_timesteps=500,
-            max_steps_per_episode=500,
-            eval_every_n_steps=20,
-            num_evals_per_steps=100,
-            track_episode_length=True,
-        )
-        for step, mean_return in q_returns.items():
-            q_learning_returns[step].append(mean_return)
-        for step, mean_length in q_lengths.items():
-            q_learning_lengths[step].append(mean_length)
-
-        # Train SARSA
-        s_returns, s_lengths = sarsa_agent.learn(
-            num_timesteps=500,
-            max_steps_per_episode=500,
-            eval_every_n_steps=20,
-            num_evals_per_steps=100,
-            track_episode_length=True,
-        )
-        for step, mean_return in s_returns.items():
-            sarsa_returns[step].append(mean_return)
-        for step, mean_length in s_lengths.items():
-            sarsa_lengths[step].append(mean_length)
+        for agent, prefix in [(QLearningAgent(env), 'q'), (SarsaAgent(env), 'sarsa')]:
+            rets, lens = agent.learn()
+            for step, val in rets.items():
+                data[f'{prefix}_ret'][step].append(val)
+            for step, val in lens.items():
+                data[f'{prefix}_len'][step].append(val)
     
-    return (sarsa_returns, sarsa_lengths, q_learning_returns, q_learning_lengths)
+    return data
 
 
-def run_experiments_figure_c(seeds=range(100)):
-    """
-    Figure 2.4(c): Q-learning with different learning rates α
-    All with ϵ linearly decayed from 1 to 0
-    
-    Tests:
-    - α = 0.01
-    - α = 0.03
-    - α = 0.05
-    - α = 0.1
-    - α_k(s,a) = 1/k (adaptive)
-    """
+def run_experiments_c(seeds):
+    """Run experiments for Figure 2.4(c) - different learning rates."""
     print("\n" + "="*60)
     print("FIGURE 2.4(c): Q-Learning with Different Learning Rates")
     print("="*60)
     
-    alphas = [0.01, 0.03, 0.05, 0.1, None]  # None = adaptive
-    alpha_labels = ["α = 0.01", "α = 0.03", "α = 0.05", "α = 0.1", "α_k(s,a) = 1/k"]
-    results = {label: defaultdict(list) for label in alpha_labels}
+    configs = [(0.01, "α = 0.01"), (0.03, "α = 0.03"), (0.05, "α = 0.05"), 
+               (0.1, "α = 0.1"), (None, "α_k(s,a) = 1/k")]
+    results = {label: defaultdict(list) for _, label in configs}
     
-    print(f"Running {len(seeds)} independent training runs for each learning rate...")
-
-    for alpha, label in zip(alphas, alpha_labels):
+    for alpha, label in configs:
         print(f"\n  Testing {label}...")
-        
         for seed in seeds:
-            if (seed + 1) % 20 == 0:
-                print(f"    Completed {seed + 1}/{len(seeds)} runs")
-            
             np.random.seed(seed)
-            env = MarsRoverMDP()
-
-            agent = QLearningAgent(
-                env, 
-                gamma=0.95, 
-                epsilon=1.0, 
-                epsilon_decay=True,
-                epsilon_schedule='linear',
-                epsilon_decay_steps=500,
-                alpha=alpha
-            )
-
-            returns = agent.learn(
-                num_timesteps=500,
-                max_steps_per_episode=500,
-                eval_every_n_steps=20,
-                num_evals_per_steps=100,
-            )
-            
-            for step, mean_return in returns.items():
-                results[label][step].append(mean_return)
+            agent = QLearningAgent(MarsRoverMDP(), alpha=alpha)
+            rets, _ = agent.learn()
+            for step, val in rets.items():
+                results[label][step].append(val)
     
-    return results, alpha_labels
+    return results, [label for _, label in configs]
 
 
-def run_experiments_figure_d(seeds=range(100)):
-    """
-    Figure 2.4(d): Q-learning with different exploration rates ϵ
-    All with α = 0.1 (constant)
-    
-    Tests:
-    - ϵ_k = max(1 - k/250, 0)
-    - ϵ_k = 1 - k/500
-    - ϵ = 1.0 (always explore)
-    - ϵ = 0.5 (fixed)
-    - ϵ = 0.0 (no exploration)
-    """
+def run_experiments_d(seeds):
+    """Run experiments for Figure 2.4(d) - different exploration rates."""
     print("\n" + "="*60)
     print("FIGURE 2.4(d): Q-Learning with Different Exploration Rates")
     print("="*60)
     
-    epsilon_configs = [
-        (1.0, True, 'linear_250', 250, "ϵ_k = max(1-k/250, 0)"),
-        (1.0, True, 'linear', 500, "ϵ_k = 1-k/500"),
-        (1.0, False, 'constant', 500, "ϵ = 1.0"),
-        (0.5, False, 'constant', 500, "ϵ = 0.5"),
-        (0.0, False, 'constant', 500, "ϵ = 0.0"),
+    configs = [
+        (1.0, True, 'linear_250', "ϵ_k = max(1-k/250, 0)"),
+        (1.0, True, 'linear', "ϵ_k = 1-k/500"),
+        (1.0, False, 'constant', "ϵ = 1.0"),
+        (0.5, False, 'constant', "ϵ = 0.5"),
+        (0.0, False, 'constant', "ϵ = 0.0"),
     ]
+    results = {label: defaultdict(list) for _, _, _, label in configs}
     
-    results = {label: defaultdict(list) for _, _, _, _, label in epsilon_configs}
-    
-    print(f"Running {len(seeds)} independent training runs for each exploration rate...")
-
-    for eps_init, eps_decay, eps_schedule, eps_steps, label in epsilon_configs:
+    for eps, decay, schedule, label in configs:
         print(f"\n  Testing {label}...")
-        
         for seed in seeds:
-            if (seed + 1) % 20 == 0:
-                print(f"    Completed {seed + 1}/{len(seeds)} runs")
-            
             np.random.seed(seed)
-            env = MarsRoverMDP()
-
-            agent = QLearningAgent(
-                env, 
-                gamma=0.95, 
-                epsilon=eps_init, 
-                epsilon_decay=eps_decay,
-                epsilon_schedule=eps_schedule,
-                epsilon_decay_steps=eps_steps,
-                alpha=0.1  # Constant learning rate
-            )
-
-            returns = agent.learn(
-                num_timesteps=500,
-                max_steps_per_episode=500,
-                eval_every_n_steps=20,
-                num_evals_per_steps=100,
-            )
-            
-            for step, mean_return in returns.items():
-                results[label][step].append(mean_return)
+            agent = QLearningAgent(MarsRoverMDP(), epsilon=eps, epsilon_decay=decay, 
+                                   epsilon_schedule=schedule, alpha=0.1)
+            rets, _ = agent.learn()
+            for step, val in rets.items():
+                results[label][step].append(val)
     
-    labels = [label for _, _, _, _, label in epsilon_configs]
-    return results, labels
+    return results, [label for _, _, _, label in configs]
 
 
-def plot_figure_a(sarsa_returns, q_learning_returns, optimal_value=4.1):
-    """Plot Figure 2.4(a): Average evaluation returns"""
-    steps = sorted(list(q_learning_returns.keys()))
+def run_experiments_e(seeds):
+    """Run experiments for SARSA with different constant epsilon values."""
+    print("\n" + "="*60)
+    print("FIGURE 2.4(e): SARSA with Different Constant Exploration Rates")
+    print("="*60)
     
-    # Compute mean and std
-    q_means = np.array([np.mean(q_learning_returns[step]) for step in steps])
-    q_stds = np.array([np.std(q_learning_returns[step]) for step in steps])
-    sarsa_means = np.array([np.mean(sarsa_returns[step]) for step in steps])
-    sarsa_stds = np.array([np.std(sarsa_returns[step]) for step in steps])
-
-    plt.figure(figsize=(6, 5))
+    # Select key epsilon values for readability
+    epsilon_values = [0.0, 0.1, 0.15, 0.2, 0.3, 0.5, 1.0]
+    results = {f"SARSA ϵ={eps:.2f}": defaultdict(list) for eps in epsilon_values}
     
-    # Optimal policy line
-    plt.axhline(y=optimal_value, color='black', linestyle='--', linewidth=1.5, 
-                label=f'Optimal policy (V* (s₀) = {optimal_value})')
+    for eps in epsilon_values:
+        print(f"\n  Testing ϵ = {eps:.2f}...")
+        for seed in seeds:
+            np.random.seed(seed)
+            agent = SarsaAgent(MarsRoverMDP(), epsilon=eps, epsilon_decay=False)
+            rets, _ = agent.learn()
+            for step, val in rets.items():
+                results[f"SARSA ϵ={eps:.2f}"][step].append(val)
     
-    # SARSA Plot
-    plt.plot(steps, sarsa_means, label="Sarsa", color="orange", linewidth=2)
-    plt.fill_between(steps, sarsa_means - sarsa_stds, sarsa_means + sarsa_stds, 
-                     color="orange", alpha=0.2)
+    # Add Q-Learning baseline for comparison
+    print(f"\n  Adding Q-Learning baseline (ϵ: 1→0)...")
+    q_results = defaultdict(list)
+    for seed in seeds:
+        np.random.seed(seed)
+        agent = QLearningAgent(MarsRoverMDP())
+        rets, _ = agent.learn()
+        for step, val in rets.items():
+            q_results[step].append(val)
+    results["Q-Learning (ϵ: 1→0)"] = q_results
     
-    # Q-Learning Plot
-    plt.plot(steps, q_means, label="Q-Learning", color="blue", linewidth=2)
-    plt.fill_between(steps, q_means - q_stds, q_means + q_stds, 
-                     color="blue", alpha=0.2)
+    return results
+    """Run experiments for Figure 2.4(d) - different exploration rates."""
+    print("\n" + "="*60)
+    print("FIGURE 2.4(d): Q-Learning with Different Exploration Rates")
+    print("="*60)
     
-    plt.xlabel("Environment time steps", fontsize=11)
-    plt.ylabel("Evaluation returns", fontsize=11)
-    plt.title("(a) Average evaluation returns for Sarsa\nand Q-learning", fontsize=12)
-    plt.legend(fontsize=9)
-    plt.grid(True, alpha=0.3)
-    plt.xlim(0, 500)
-    plt.ylim(-2, 6)
-    plt.tight_layout()
+    configs = [
+        (1.0, True, 'linear_250', "ϵ_k = max(1-k/250, 0)"),
+        (1.0, True, 'linear', "ϵ_k = 1-k/500"),
+        (1.0, False, 'constant', "ϵ = 1.0"),
+        (0.5, False, 'constant', "ϵ = 0.5"),
+        (0.0, False, 'constant', "ϵ = 0.0"),
+    ]
+    results = {label: defaultdict(list) for _, _, _, label in configs}
     
-    output_file = OUTPUT_DIR / "figure2.4 (a).png"
-    plt.savefig(output_file, dpi=150, bbox_inches='tight')
-    print(f"\nSaved: {output_file}")
-    plt.close()
-
-
-def plot_figure_b(sarsa_lengths, q_learning_lengths):
-    """Plot Figure 2.4(b): Average episode length"""
-    steps = sorted(list(q_learning_lengths.keys()))
+    for eps, decay, schedule, label in configs:
+        print(f"\n  Testing {label}...")
+        for seed in seeds:
+            np.random.seed(seed)
+            agent = QLearningAgent(MarsRoverMDP(), epsilon=eps, epsilon_decay=decay, 
+                                   epsilon_schedule=schedule, alpha=0.1)
+            rets, _ = agent.learn()
+            for step, val in rets.items():
+                results[label][step].append(val)
     
-    # Compute mean and std
-    q_means = np.array([np.mean(q_learning_lengths[step]) for step in steps])
-    q_stds = np.array([np.std(q_learning_lengths[step]) for step in steps])
-    sarsa_means = np.array([np.mean(sarsa_lengths[step]) for step in steps])
-    sarsa_stds = np.array([np.std(sarsa_lengths[step]) for step in steps])
-
-    plt.figure(figsize=(6, 5))
-    
-    # SARSA Plot
-    plt.plot(steps, sarsa_means, label="Sarsa", color="orange", linewidth=2)
-    plt.fill_between(steps, sarsa_means - sarsa_stds, sarsa_means + sarsa_stds, 
-                     color="orange", alpha=0.2)
-    
-    # Q-Learning Plot
-    plt.plot(steps, q_means, label="Q-Learning", color="blue", linewidth=2)
-    plt.fill_between(steps, q_means - q_stds, q_means + q_stds, 
-                     color="blue", alpha=0.2)
-    
-    plt.xlabel("Environment time steps", fontsize=11)
-    plt.ylabel("Evaluation episode length", fontsize=11)
-    plt.title("(b) Average episode length for Sarsa and\nQ-learning", fontsize=12)
-    plt.legend(fontsize=9)
-    plt.grid(True, alpha=0.3)
-    plt.xlim(0, 500)
-    plt.ylim(1, 5)
-    plt.tight_layout()
-    
-    output_file = OUTPUT_DIR / "figure2.4 (b).png"
-    plt.savefig(output_file, dpi=150, bbox_inches='tight')
-    print(f"Saved: {output_file}")
-    plt.close()
+    return results, [label for _, _, _, label in configs]
 
 
-def plot_figure_c(results, labels, optimal_value=4.1):
-    """Plot Figure 2.4(c): Q-learning with different learning rates"""
-    plt.figure(figsize=(6, 5))
+def plot_curves(data, ylabel, title, filename, optimal_line=None, ylim=None):
+    """Generic plotting function."""
+    plt.figure(figsize=(8, 6))
     
-    # Optimal policy line
-    plt.axhline(y=optimal_value, color='black', linestyle='--', linewidth=1.5, 
-                label=f'Optimal policy (V* (s₀) = {optimal_value})')
+    if optimal_line:
+        plt.axhline(y=optimal_line, color='black', linestyle='--', linewidth=1.5,
+                    label=f'Optimal (V*={optimal_line})')
     
-    colors = ['red', 'green', 'purple', 'brown', 'blue']
+    colors = ['red', 'green', 'cyan', 'blue', 'purple', 'orange', 'brown', 'pink', 'gray', 'olive', 'magenta', 'navy']
     
-    for label, color in zip(labels, colors):
-        steps = sorted(list(results[label].keys()))
-        means = np.array([np.mean(results[label][step]) for step in steps])
-        stds = np.array([np.std(results[label][step]) for step in steps])
+    for i, (label, values) in enumerate(data.items()):
+        steps = sorted(values.keys())
+        means = np.array([np.mean(values[s]) for s in steps])
+        stds = np.array([np.std(values[s]) for s in steps])
         
-        plt.plot(steps, means, label=label, color=color, linewidth=2)
-        plt.fill_between(steps, means - stds, means + stds, color=color, alpha=0.15)
-    
-    plt.xlabel("Environment time steps", fontsize=11)
-    plt.ylabel("Evaluation returns", fontsize=11)
-    plt.title("(c) Q-learning with different learning rates α\n(ϵ linearly decayed from 1 to 0)", fontsize=12)
-    plt.legend(fontsize=8, loc='lower right')
-    plt.grid(True, alpha=0.3)
-    plt.xlim(0, 500)
-    plt.ylim(-4, 6)
-    plt.tight_layout()
-    
-    output_file = OUTPUT_DIR / "figure2.4 (c).png"
-    plt.savefig(output_file, dpi=150, bbox_inches='tight')
-    print(f"Saved: {output_file}")
-    plt.close()
-
-
-def plot_figure_d(results, labels, optimal_value=4.1):
-    """Plot Figure 2.4(d): Q-learning with different exploration rates"""
-    plt.figure(figsize=(6, 5))
-    
-    # Optimal policy line
-    plt.axhline(y=optimal_value, color='black', linestyle='--', linewidth=1.5, 
-                label=f'Optimal policy (V* (s₀) = {optimal_value})')
-    
-    colors = ['red', 'green', 'purple', 'brown', 'blue']
-    
-    for label, color in zip(labels, colors):
-        steps = sorted(list(results[label].keys()))
-        means = np.array([np.mean(results[label][step]) for step in steps])
-        stds = np.array([np.std(results[label][step]) for step in steps])
+        # Highlight SARSA ϵ=0.2 and Q-Learning baseline
+        if 'ϵ=0.20' in label or 'Q-Learning' in label:
+            linewidth = 3
+            alpha_fill = 0.25
+        else:
+            linewidth = 1.5
+            alpha_fill = 0.15
         
-        plt.plot(steps, means, label=label, color=color, linewidth=2)
-        plt.fill_between(steps, means - stds, means + stds, color=color, alpha=0.15)
+        plt.plot(steps, means, label=label, color=colors[i % len(colors)], linewidth=linewidth)
+        plt.fill_between(steps, means - stds, means + stds, color=colors[i % len(colors)], alpha=alpha_fill)
     
     plt.xlabel("Environment time steps", fontsize=11)
-    plt.ylabel("Evaluation returns", fontsize=11)
-    plt.title("(d) Q-learning with different exploration rates ϵ\n(α = 0.1)", fontsize=12)
-    plt.legend(fontsize=8, loc='lower right')
+    plt.ylabel(ylabel, fontsize=11)
+    plt.title(title, fontsize=12)
+    plt.legend(fontsize=8, loc='lower right' if optimal_line else 'best', ncol=2 if len(data) > 6 else 1)
     plt.grid(True, alpha=0.3)
     plt.xlim(0, 500)
-    plt.ylim(-4, 6)
+    if ylim:
+        plt.ylim(*ylim)
     plt.tight_layout()
     
-    output_file = OUTPUT_DIR / "figure2.4 (d).png"
-    plt.savefig(output_file, dpi=150, bbox_inches='tight')
-    print(f"Saved: {output_file}")
+    output = OUTPUT_DIR / filename
+    plt.savefig(output, dpi=150, bbox_inches='tight')
+    print(f"Saved: {output}")
     plt.close()
 
 
 if __name__ == "__main__":
-    # Use 100 seeds for proper statistical averaging as described in Section 2.7
-    # For faster testing during development, you can reduce this (e.g., range(10))
     num_seeds = 100
     seeds = range(num_seeds)
     
     print("\n" + "="*60)
     print("GENERATING FIGURE 2.4 - Mars Rover Learning Curves")
     print("="*60)
-    print(f"Using {num_seeds} independent training runs per experiment")
-    print("This may take several minutes...\n")
+    print(f"Using {num_seeds} independent training runs per experiment\n")
     
-    # Generate data for figures (a) and (b), then plot immediately
-    sarsa_returns, sarsa_lengths, q_returns, q_lengths = run_experiments_figure_a_b(seeds)
-    print("\nGenerating and saving Figure 2.4(a)...")
-    plot_figure_a(sarsa_returns, q_returns)
-    print("Generating and saving Figure 2.4(b)...")
-    plot_figure_b(sarsa_lengths, q_lengths)
+    # Figure 2.4(a) and (b)
+    data_ab = run_experiments_ab(seeds)
+    plot_curves(
+        {'Sarsa': data_ab['sarsa_ret'], 'Q-Learning': data_ab['q_ret']},
+        "Evaluation returns", "(a) Average evaluation returns for Sarsa\nand Q-learning",
+        "figure2.4 (a).png", optimal_line=4.1, ylim=(-2, 6)
+    )
+    plot_curves(
+        {'Sarsa': data_ab['sarsa_len'], 'Q-Learning': data_ab['q_len']},
+        "Evaluation episode length", "(b) Average episode length for Sarsa and\nQ-learning",
+        "figure2.4 (b).png", ylim=(1, 5)
+    )
     
-    # Generate data for figure (c), then plot immediately
-    results_c, labels_c = run_experiments_figure_c(seeds)
-    print("\nGenerating and saving Figure 2.4(c)...")
-    plot_figure_c(results_c, labels_c)
+    # Figure 2.4(c)
+    results_c, labels_c = run_experiments_c(seeds)
+    plot_curves(results_c, "Evaluation returns",
+                "(c) Q-learning with different learning rates α\n(ϵ linearly decayed from 1 to 0)",
+                "figure2.4 (c).png", optimal_line=4.1, ylim=(-4, 6))
     
-    # Generate data for figure (d), then plot immediately
-    results_d, labels_d = run_experiments_figure_d(seeds)
-    print("\nGenerating and saving Figure 2.4(d)...")
-    plot_figure_d(results_d, labels_d)
+    # Figure 2.4(d)
+    results_d, labels_d = run_experiments_d(seeds)
+    plot_curves(results_d, "Evaluation returns",
+                "(d) Q-learning with different exploration rates ϵ\n(α = 0.1)",
+                "figure2.4 (d).png", optimal_line=4.1, ylim=(-4, 6))
+    
+    # Figure 2.4(e) - SARSA with different constant epsilons
+    results_e = run_experiments_e(seeds)
+    plot_curves(results_e, "Evaluation returns",
+                "(e) SARSA with different constant exploration rates\nvs Q-Learning (ϵ: 1→0)",
+                "figure2.4 (e).png", optimal_line=4.1, ylim=(-2, 6))
     
     print("\n" + "="*60)
     print("ALL FIGURES GENERATED SUCCESSFULLY!")
     print("="*60)
-    print("Generated files:")
-    print(f"  - {OUTPUT_DIR / 'figure2.4 (a).png'}")
-    print(f"  - {OUTPUT_DIR / 'figure2.4 (b).png'}")
-    print(f"  - {OUTPUT_DIR / 'figure2.4 (c).png'}")
-    print(f"  - {OUTPUT_DIR / 'figure2.4 (d).png'}")
-    print("="*60 + "\n")
