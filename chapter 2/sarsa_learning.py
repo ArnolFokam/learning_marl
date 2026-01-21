@@ -16,14 +16,19 @@ class SarsaAgent:
     3. On-policy: Uses the action (a') actually taken by the current policy.
     """ 
 
-    def __init__(self, env: GridWorldMDP | MarsRoverMDP, gamma=0.9, epsilon=0.1):
+    def __init__(self, env: GridWorldMDP | MarsRoverMDP, gamma=0.95, epsilon=0.1, 
+                 epsilon_decay=True, epsilon_schedule='linear', epsilon_decay_steps=500, alpha=None):
         """
         Initializes a SARSA agent for a given MDP.
 
         Parameters:
         - env: GridWorldMDP or MarsRoverMDP instance defining S, A, p, r
-        - gamma: discount factor γ ∈ [0,1)
-        - epsilon: exploration probability for ε-greedy behavior policy
+        - gamma: discount factor γ ∈ [0,1) (default 0.95 as per Figure 2.4)
+        - epsilon: initial exploration probability for ε-greedy behavior policy
+        - epsilon_decay: whether to decay epsilon
+        - epsilon_schedule: 'linear' (1 to 0), 'linear_250' (1-k/250 to 0), or 'constant'
+        - epsilon_decay_steps: number of steps for epsilon decay (default 500)
+        - alpha: constant learning rate (if None, uses adaptive α_k(s,a) = 1/k)
         """
 
         self.env = env
@@ -32,7 +37,12 @@ class SarsaAgent:
         self.terminals = env.terminals
 
         self.gamma = gamma
+        self.epsilon_initial = epsilon
         self.epsilon = epsilon
+        self.epsilon_decay = epsilon_decay
+        self.epsilon_schedule = epsilon_schedule
+        self.epsilon_decay_steps = epsilon_decay_steps
+        self.alpha_constant = alpha
 
         # Q-table
         self.Q = np.zeros((self.n_s, self.n_a))
@@ -50,28 +60,36 @@ class SarsaAgent:
             return np.random.randint(self.n_a)
         return np.argmax(self.Q[s])
 
-    def run_episode(self, max_steps_per_episode=500):
+    def run_episode(self, max_steps_per_episode=500, return_length=False):
         """
-        Executes one episode of SARSA updates.
+        Executes one episode for evaluation (no learning updates).
+        
+        Parameters:
+        - max_steps_per_episode: Maximum steps allowed per episode
+        - return_length: If True, returns (episode_return, episode_length)
         """
 
         s = self.env.initial_state()
-
-        a = self.select_action(s, eval_mode=True)
 
         episode_return = 0.0
         timestep = 0
 
         while s not in self.terminals and timestep < max_steps_per_episode:
-            s_prime, r = self.env.step(s, a)          # Environment interaction
-            a_prime = self.select_action(s_prime, eval_mode=True)     # Next action (on-policy)
-
-            episode_return += r  # Undiscounted return
+            # Select action using greedy policy (evaluation mode)
+            a = self.select_action(s, eval_mode=True)
             
-            s, a = s_prime, a_prime                   # Transition
-
+            # Environment interaction
+            s_prime, r = self.env.step(s, a)
+            
+            # Accumulate discounted return
+            episode_return += (self.gamma ** timestep) * r
+            
+            # Transition to next state
+            s = s_prime
             timestep += 1
         
+        if return_length:
+            return episode_return, timestep
         return episode_return
     
     def learn(
@@ -80,27 +98,66 @@ class SarsaAgent:
         max_steps_per_episode,
         eval_every_n_steps,
         num_evals_per_steps,
+        track_episode_length=False,
     ):
         """
         Runs multiple episodes of SARSA.
+        
+        Implements epsilon decay based on epsilon_schedule:
+        - 'linear': ϵ_t = 1 - t/epsilon_decay_steps (linearly from 1 to 0)
+        - 'linear_250': ϵ_t = max(1 - t/250, 0)
+        - 'constant': ϵ stays at initial value
+        
+        Parameters:
+        - track_episode_length: If True, also returns episode lengths
+        
+        Returns:
+        - episode_returns: dict mapping timestep -> average return
+        - episode_lengths: dict mapping timestep -> average length (if track_episode_length=True)
         """
 
-        # episode_returns is a dictionary of episode returns
+        # episode_returns and lengths are dictionaries
         episode_returns = {}
+        episode_lengths = {} if track_episode_length else None
 
-        # Initial state
+        # Initial state and action
         s = self.env.initial_state()
+        # Update epsilon for t=0 (textbook: ε^t = 1 − t/500, so ε^0 = 1)
+        if self.epsilon_decay:
+            if self.epsilon_schedule == 'linear':
+                self.epsilon = 1.0
+            elif self.epsilon_schedule == 'linear_250':
+                self.epsilon = 1.0
         a = self.select_action(s, eval_mode=False)
         timestep_in_episode = 0
 
         for t in range(1, num_timesteps + 1):
             
-            s_prime, r = self.env.step(s, a)          # Environment interaction
-            a_prime = self.select_action(s_prime, eval_mode=False)     # Next action (on-policy)
+            # Execute action a in state s
+            s_prime, r = self.env.step(s, a)
+            
+            # Update epsilon BEFORE selecting a_prime (textbook: ε^t = 1 − t/500)
+            if self.epsilon_decay:
+                if self.epsilon_schedule == 'linear':
+                    self.epsilon = max(1.0 - t / self.epsilon_decay_steps, 0.0)
+                elif self.epsilon_schedule == 'linear_250':
+                    self.epsilon = max(1.0 - t / 250, 0.0)
+                # For 'constant', epsilon stays at initial value
+            
+            # Select next action a' using current policy (for non-terminal states)
+            if s_prime not in self.terminals:
+                a_prime = self.select_action(s_prime, eval_mode=False)
+            else:
+                a_prime = 0  # Placeholder, won't be used
 
-            # Update
+            # SARSA Update
             self.N[s, a] += 1
-            alpha = 1.0 / self.N[s, a]                # Adaptive learning rate
+            
+            # Choose learning rate: constant or adaptive
+            if self.alpha_constant is not None:
+                alpha = self.alpha_constant
+            else:
+                alpha = 1.0 / self.N[s, a]
 
             # Terminal states have no future value
             if s_prime in self.terminals:
@@ -108,28 +165,44 @@ class SarsaAgent:
             else:
                 target = r + self.gamma * self.Q[s_prime, a_prime]
             
-            error = target - self.Q[s, a]
-            update = alpha * error
+            td_error = target - self.Q[s, a]
+            self.Q[s, a] += alpha * td_error
 
-            self.Q[s, a] += update
-
-            s, a = s_prime, a_prime                   # Transition
+            # Transition
             timestep_in_episode += 1
 
-            # Check termination
-            if s in self.terminals or timestep_in_episode >= max_steps_per_episode:
+            # Check termination and reset if needed
+            if s_prime in self.terminals or timestep_in_episode >= max_steps_per_episode:
                 s = self.env.initial_state()
                 a = self.select_action(s, eval_mode=False)
                 timestep_in_episode = 0
+            else:
+                s = s_prime
+                a = a_prime
 
+            # Evaluation: Run num_evals_per_steps episodes with greedy policy
             if t % eval_every_n_steps == 0:
                 returns = []
+                lengths = [] if track_episode_length else None
+                
                 for _ in range(num_evals_per_steps):
-                    expected_return = self.run_episode(max_steps_per_episode=max_steps_per_episode)
-                    returns.append(expected_return)
+                    if track_episode_length:
+                        ret, length = self.run_episode(
+                            max_steps_per_episode=max_steps_per_episode,
+                            return_length=True
+                        )
+                        returns.append(ret)
+                        lengths.append(length)
+                    else:
+                        ret = self.run_episode(max_steps_per_episode=max_steps_per_episode)
+                        returns.append(ret)
 
                 episode_returns[t] = np.mean(returns)
+                if track_episode_length:
+                    episode_lengths[t] = np.mean(lengths)
         
+        if track_episode_length:
+            return episode_returns, episode_lengths
         return episode_returns
 
 
@@ -139,7 +212,16 @@ if __name__ == "__main__":
 
     # env = GridWorldMDP(size=4)
     env = MarsRoverMDP()
-    agent = SarsaAgent(env)
+    # Using gamma=0.95 and epsilon decay as per Figure 2.4
+    agent = SarsaAgent(
+        env, 
+        gamma=0.95, 
+        epsilon=1.0, 
+        epsilon_decay=True,
+        epsilon_schedule='linear',
+        epsilon_decay_steps=500,
+        alpha=None  # Use adaptive learning rate
+    )
 
     episode_returns = agent.learn(
         num_timesteps=500,
@@ -151,8 +233,8 @@ if __name__ == "__main__":
     if len(episode_returns) > 0:
         plt.figure(figsize=(8,5))
         plt.plot(list(episode_returns.keys()), list(episode_returns.values()), marker="o")
-        plt.xlabel("Evaluation Step")
-        plt.ylabel("Episode Return")
+        plt.xlabel("Environment time steps")
+        plt.ylabel("Evaluation returns")
         plt.title("SARSA Episode Returns")
         plt.grid(True)
         plt.show()
