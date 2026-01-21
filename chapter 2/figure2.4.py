@@ -50,8 +50,6 @@ if __name__ == "__main__":
     
     # Extract x-axis (evaluation steps)
     steps = sorted(list(q_learning_returns.keys()))
-
-    print(q_learning_returns)
     
     # Compute mean and std
     q_means = np.array([np.mean(q_learning_returns[step]) for step in steps])

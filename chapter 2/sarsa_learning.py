@@ -102,7 +102,12 @@ class SarsaAgent:
             self.N[s, a] += 1
             alpha = 1.0 / self.N[s, a]                # Adaptive learning rate
 
-            target = r + self.gamma * self.Q[s_prime, a_prime]
+            # Terminal states have no future value
+            if s_prime in self.terminals:
+                target = r
+            else:
+                target = r + self.gamma * self.Q[s_prime, a_prime]
+            
             error = target - self.Q[s, a]
             update = alpha * error
 
