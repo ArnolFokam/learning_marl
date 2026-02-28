@@ -1,5 +1,5 @@
 import numpy as np
-from grid_world import GridWorldMDP
+from environments.grid_world import GridWorldMDP
 
 
 class BellmanEquationsDP:

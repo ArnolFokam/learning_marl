@@ -14,7 +14,7 @@ class MarsRoverMDP:
         self.IMMOBILE = 3   # Terminal
         self.DESTROYED = 4  # Terminal
         self.BASE = 5       # Terminal
-        
+
         self.n_s = 6
         self.n_a = 2        # 0: Left, 1: Right
         self.terminals = {self.IMMOBILE, self.DESTROYED, self.BASE}
@@ -71,7 +71,7 @@ class MarsRoverMDP:
             return -10.0
         elif s_prime == self.IMMOBILE:
             return -3.0
-        
+
         # Standard movement between non-terminal states (white circles)
         return -1.0
 
@@ -85,13 +85,13 @@ class MarsRoverMDP:
 
         # Get all possible next states
         possible_next_states = np.arange(self.n_s)
-        
+
         # Get probabilities for this (s, a) pair
         probs = [self.transition_probability(s, a, sp) for sp in possible_next_states]
-        
+
         # Sample the next state based on the probability distribution
         s_prime = np.random.choice(possible_next_states, p=probs)
-        
+
         # Get the reward for this specific transition
         r = self.reward(s, a, s_prime)
 
