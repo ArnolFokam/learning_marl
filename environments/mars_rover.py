@@ -1,6 +1,8 @@
 import numpy as np
+from environments.base import MDP
 
-class MarsRoverMDP:
+
+class MarsRoverMDP(MDP):
     """
     Mars Rover Markov Decision Process based on Figure 2.3.
     Matches the interface of GridWorldMDP.

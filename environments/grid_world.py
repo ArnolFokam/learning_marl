@@ -1,6 +1,8 @@
 import numpy as np
+from environments.base import MDP
 
-class GridWorldMDP:
+
+class GridWorldMDP(MDP):
     """
     Finite GridWorld Markov Decision Process.
 

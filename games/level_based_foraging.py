@@ -1,7 +1,8 @@
 import numpy as np
+from games.base import MultiAgentEnv
 
 
-class LevelBasedForaging:
+class LevelBasedForaging(MultiAgentEnv):
     """
     Level-Based Foraging (LBF) Multi-Agent Cooperative Environment.
 

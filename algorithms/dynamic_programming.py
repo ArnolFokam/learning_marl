@@ -1,42 +1,33 @@
 import numpy as np
-from environments.grid_world import GridWorldMDP
+from environments.base import MDP
 
 
-class BellmanEquationsDP:
+class PolicyIteration:
     """
-    This class implements Dynamic Programming exactly as defined
-    by the Bellman equations for a finite Markov Decision Process (MDP).
+    Policy Iteration — exact Dynamic Programming  (Algorithm 2.1/2.2, Albrecht et al.)
 
-    Mathematical objects represented:
-    - States:        s ∈ S
-    - Actions:       a ∈ A
-    - Transition:    p(s', r | s, a)
-    - Reward:        r(s, a, s')
-    - Policy:        π(a | s)
-    - Value:         V(s)
+    Solves a finite MDP by alternating between:
+      1. Policy Evaluation  — compute V_π for the current policy π
+      2. Policy Improvement — update π to be greedy w.r.t. V_π
 
-    Algorithms implemented:
-    1. Policy Evaluation:
-       V_π(s) = Σ_a π(a|s) Σ_{s', r} p(s', r | s, a) [ r + γ V_π(s') ]
+    Requires the full model (transition_probability, reward) to be known.
 
-    2. Policy Improvement:
-       π'(s) = argmax_a Σ_{s', r} p(s', r | s, a) [ r + γ V(s') ]
+    Mathematical objects:
+        s ∈ S          state
+        a ∈ A          action
+        p(s'|s,a)      transition model
+        r(s,a,s')      reward function
+        π(a|s)         policy  (stochastic)
+        V(s)           state-value function
     """
 
-    def __init__(self, env: GridWorldMDP, gamma=0.9):
+    def __init__(self, env: MDP, gamma: float = 0.9):
         """
-        Initializes the planner on a given MDP.
-
-        Parameters:
-        - env: GridWorldMDP instance (defines S, A, p, r)
-        - gamma: discount factor γ ∈ [0,1)
-
-        This defines:
-        - Finite state space S
-        - Finite action space A
-        - Discount factor γ
-        - Initial value function V(s)
-        - Initial stochastic policy π(a|s)
+        Parameters
+        ----------
+        env   : any MDP instance exposing (n_s, n_a, terminals,
+                transition_probability, reward)
+        gamma : discount factor γ ∈ [0, 1)
         """
 
         self.env = env                               # External MDP definition
@@ -159,6 +150,7 @@ class BellmanEquationsDP:
 
 
 if __name__ == "__main__":
+    from environments.grid_world import GridWorldMDP
     env = GridWorldMDP(size=4)
-    planner = BellmanEquationsDP(env)
+    planner = PolicyIteration(env)
     planner.run()

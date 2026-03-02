@@ -1,6 +1,8 @@
 import numpy as np
+from games.base import NormalFormGame
 
-class RockPaperScissorsNFG:
+
+class RockPaperScissorsNFG(NormalFormGame):
     """
     Rock-Paper-Scissors N-Player Normal-Form Game.
 

@@ -42,7 +42,6 @@ if __name__ == "__main__":
         actions = np.random.randint(0, env.N_ACTIONS, size=env.n_agents)
         obs, rewards, done, info = env.step(actions)
         total_rewards += rewards
-
         if done:
             env.render()
             print(f"\nEpisode finished in {info['step']} steps")
